@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f3f7fa" />
+  <title>OMNITEK EMS | Data Center Monitoring</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- MQTT over WebSocket dan Chart.js -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#overview" aria-label="OMNITEK EMS Overview">
+      <img src="omni.webp" alt="logo" class="brand-logo">
+      </a>
+
+      <p class="nav-caption">WORKSPACE</p>
+      <nav class="navigation" aria-label="Navigasi utama">
+        <a class="nav-link active" href="#overview"><span>▦</span> Overview</a>
+        <a class="nav-link" href="#environment"><span>◉</span> Environmental</a>
+        <a class="nav-link" href="#security"><span>⌁</span> Fire &amp; Leak</a>
+        <a class="nav-link" href="#device"><span>▣</span> Device Info</a>
+        <a class="nav-link" href="#events"><span>≋</span> Event Logs</a>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="insight-card">
+          <span class="insight-icon">✧</span>
+          <strong>Industrial insight</strong>
+          <p>Monitoring terpusat untuk prototipe Data Center EMS.</p>
+          <small>PROTOTYPE SYSTEM</small>
+        </div>
+        <p class="sidebar-tagline">Smart monitoring.<br /><strong>Safer infrastructure.</strong></p>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="breadcrumb">Workspace <span>/</span> <strong>Overview</strong></div>
+        <div class="topbar-actions">
+          <div class="connection-pill" id="connectionPill">
+            <span class="connection-dot"></span>
+            <span id="connectionText">MQTT · Menghubungkan</span>
+          </div>
+          <button class="icon-button" id="reconnectButton" type="button" title="Hubungkan ulang MQTT" aria-label="Hubungkan ulang MQTT">↻</button>
+          <div class="operator-pill"><span class="operator-avatar">OE</span><span><strong>EMS Operator</strong><small>Monitoring Console</small></span></div>
+          <button class="icon-button menu-button" id="menuButton" type="button" aria-label="Buka menu">☰</button>
+        </div>
+      </header>
+
+      <section class="page-heading" id="overview">
+        <div>
+          <p class="eyebrow"><span></span> INDUSTRIAL MONITORING SYSTEM</p>
+          <h1>Data Center <em>Overview</em></h1>
+          <p class="page-subtitle">Pantau kondisi perangkat, keamanan, dan lingkungan dalam satu dashboard.</p>
+        </div>
+        <div class="clock-card"><small>WAKTU SISTEM</small><strong id="systemClock">--:--:--</strong><span id="systemDate">--</span></div>
+      </section>
+
+      <section class="hero-card" aria-live="polite">
+        <div class="hero-content">
+          <div class="hero-label">OVERALL SYSTEM CONDITION <span class="live-tag">● LIVE TELEMETRY</span></div>
+          <h2 id="overallStatus" class="status-waiting">WAITING DATA</h2>
+          <p id="overallMessage">Menunggu telemetry pertama dari perangkat EMS.</p>
+          <div class="hero-meta"><span>Device <strong id="heroDevice">EMS-DC-PROTO</strong></span><span>Topic <strong>omnitek/ems/prototipe/telemetry</strong></span></div>
+        </div>
+        <div class="core-orbit" aria-hidden="true"><div class="orbit-ring ring-one"></div><div class="orbit-ring ring-two"></div><div class="core-center">EMS<small>CORE</small></div><i class="orbit-node node-one"></i><i class="orbit-node node-two"></i><i class="orbit-node node-three"></i></div>
+      </section>
+
+      <section class="content-section" id="environment">
+        <div class="section-heading"><div><h2>Live sensor readings</h2><p>Nilai terbaru yang diterima dari perangkat IoT</p></div><span class="refresh-note"><i></i> Auto refresh via MQTT</span></div>
+        <div class="sensor-grid">
+          <article class="sensor-card sensor-fire">
+            <div class="sensor-top"><span class="sensor-icon">♨</span><span class="status-chip waiting" id="fireChip">WAITING</span></div>
+            <p class="sensor-label">FIRE DETECTION</p><strong class="sensor-value" id="fireValue">—</strong>
+            <p class="sensor-description" id="fireDescription">Menunggu data flame sensor</p>
+            <div class="sensor-footer"><span>Flame sensor</span><strong id="fireRaw">Digital input: —</strong></div>
+          </article>
+
+          <article class="sensor-card sensor-water">
+            <div class="sensor-top"><span class="sensor-icon">◒</span><span class="status-chip waiting" id="waterChip">WAITING</span></div>
+            <p class="sensor-label">WATER LEAK</p><strong class="sensor-value"><span id="waterValue">—</span><small>ADC</small></strong>
+            <p class="sensor-description" id="waterDescription">Ambang batas 600 ADC</p>
+            <div class="sensor-footer"><span>Water sensor</span><strong>Threshold: 600</strong></div>
+          </article>
+
+          <article class="sensor-card sensor-temperature">
+            <div class="sensor-top"><span class="sensor-icon">♧</span><span class="status-chip planned" id="temperatureChip">NO DATA</span></div>
+            <p class="sensor-label">TEMPERATURE</p><strong class="sensor-value"><span id="temperatureValue">—</span><small>°C</small></strong>
+            <p class="sensor-description" id="temperatureDescription">Menunggu pembacaan DHT22</p>
+            <div class="sensor-footer"><span>Environmental</span><strong>DHT22</strong></div>
+          </article>
+
+          <article class="sensor-card sensor-humidity">
+            <div class="sensor-top"><span class="sensor-icon">◌</span><span class="status-chip planned" id="humidityChip">NO DATA</span></div>
+            <p class="sensor-label">HUMIDITY</p><strong class="sensor-value"><span id="humidityValue">—</span><small>%</small></strong>
+            <p class="sensor-description" id="humidityDescription">Menunggu pembacaan DHT22</p>
+            <div class="sensor-footer"><span>Environmental</span><strong>DHT22</strong></div>
+          </article>
+
+          <article class="sensor-card sensor-gas">
+            <div class="sensor-top"><span class="sensor-icon">♨</span><span class="status-chip waiting" id="gasChip">WAITING</span></div>
+            <p class="sensor-label">GAS / AIR QUALITY</p><strong class="sensor-value"><span id="gasValue">—</span><small>ADC</small></strong>
+            <p class="sensor-description" id="gasDescription">Ambang batas 2400 ADC</p>
+            <div class="sensor-footer"><span>MQ-2 sensor</span><strong>Threshold: 2400</strong></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="dashboard-grid" id="security">
+        <article class="panel-card chart-panel">
+          <div class="panel-heading"><div><h2>Water sensor telemetry</h2><p>Riwayat pembacaan ADC yang diterima dashboard</p></div><span class="panel-tag">LIVE · LAST 30 POINTS</span></div>
+          <div class="chart-wrap"><canvas id="waterChart" aria-label="Grafik telemetry sensor air"></canvas></div>
+          <div class="chart-legend"><span><i class="legend-water"></i> Water ADC</span><span><i class="legend-threshold"></i> Threshold 600 ADC</span></div>
+        </article>
+
+        <article class="panel-card indicator-panel">
+          <div class="panel-heading"><div><h2>Indicator</h2><p>Status indikator visual perangkat</p></div><span class="panel-tag">OUTPUT</span></div>
+          <div class="traffic-light" aria-label="Simulasi indikator LED perangkat">
+            <div class="traffic-housing"><span class="traffic-lamp" id="redLamp"></span><span class="traffic-lamp" id="yellowLamp"></span><span class="traffic-lamp" id="greenLamp"></span></div>
+          </div>
+          <div class="indicator-caption"><strong id="indicatorStatus">WAITING FOR DATA</strong><p id="indicatorDescription">Belum ada status perangkat</p></div>
+          <div class="output-row"><span>Buzzer</span><strong id="buzzerStatus">UNKNOWN</strong></div>
+          <div class="output-row"><span>Alarm acknowledgement</span><strong id="ackStatus">UNKNOWN</strong></div>
+        </article>
+      </section>
+
+      <section class="dashboard-grid lower-grid" id="device">
+        <article class="panel-card device-panel">
+          <div class="panel-heading"><div><h2>Device information</h2><p>Identitas dan parameter konektivitas</p></div><span class="panel-tag">ESP32</span></div>
+          <div class="information-list">
+            <div><span>Device ID</span><strong id="deviceId">EMS-DC-PROTO</strong></div>
+            <div><span>Operating mode</span><strong id="operatingMode">WAITING</strong></div>
+            <div><span>MQTT broker</span><strong>broker.hivemq.com</strong></div>
+            <div><span>MQTT topic</span><strong>omnitek/ems/prototipe/telemetry</strong></div>
+            <div><span>Last message</span><strong id="lastMessage">Belum ada data</strong></div>
+          </div>
+        </article>
+
+        <article class="panel-card health-panel">
+          <div class="panel-heading"><div><h2>System health</h2><p>Ringkasan status telemetry</p></div><span class="panel-tag">STATUS</span></div>
+          <strong class="health-value" id="healthValue">—</strong>
+          <div class="health-track"><span id="healthBar"></span></div>
+          <p id="healthDescription">Menunggu data dari ESP32.</p>
+          <div class="health-footer"><span>● MQTT stream</span><strong id="messageCount">0 messages</strong></div>
+        </article>
+      </section>
+
+      <section class="panel-card event-panel" id="events">
+        <div class="panel-heading"><div><h2>Recent event logs</h2><p>Catatan perubahan kondisi sensor dan koneksi</p></div><button class="clear-button" id="clearLogsButton" type="button">Clear logs ↗</button></div>
+        <div class="table-scroll"><table><thead><tr><th>TIME</th><th>EVENT</th><th>DETAIL</th><th>STATUS</th></tr></thead><tbody id="eventLogBody"><tr><td colspan="4" class="empty-state">Belum ada event. Menunggu telemetry MQTT…</td></tr></tbody></table></div>
+      </section>
+
+      <footer class="page-footer"><span>OMNITEK EMS · DATA CENTER MONITORING</span><span>Prototype interface · MicroPython + MQTT</span></footer>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
