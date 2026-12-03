@@ -171,8 +171,10 @@ function updateWaterChart(value) {
   state.chart.update("none");
 }
 
-function evaluateTemperature(value, flagAlert) {
-  if (!isNumber(value)) {
+function evaluateTemperature(value, flagAlert, levelFromDevice) {
+  const level = String(levelFromDevice || "").toUpperCase();
+
+  if (!isNumber(value) || level === "NO_DATA") {
     return {
       isCritical: false,
       chipLabel: "NO DATA",
@@ -183,7 +185,11 @@ function evaluateTemperature(value, flagAlert) {
   }
 
   const temp = Number(value);
-  const isCritical = flagAlert === true || temp > THRESHOLDS.tempCriticalMax || temp < THRESHOLDS.tempCriticalMin;
+  const isCritical =
+    flagAlert === true ||
+    level === "CRITICAL" ||
+    temp > THRESHOLDS.tempCriticalMax ||
+    temp < THRESHOLDS.tempCriticalMin;
 
   if (isCritical) {
     const reason = temp > THRESHOLDS.tempCriticalMax
@@ -198,7 +204,7 @@ function evaluateTemperature(value, flagAlert) {
     };
   }
 
-  if (temp >= THRESHOLDS.tempSafeMin && temp <= THRESHOLDS.tempSafeMax) {
+  if (level === "SAFE" || (temp >= THRESHOLDS.tempSafeMin && temp <= THRESHOLDS.tempSafeMax)) {
     return {
       isCritical: false,
       chipLabel: "AMAN",
@@ -212,13 +218,15 @@ function evaluateTemperature(value, flagAlert) {
     isCritical: false,
     chipLabel: "WASPADA",
     chipType: "planned",
-    description: "Di luar zona ideal 18–27°C (batas bahaya >32°C)",
+    description: "Di luar zona ideal 18–27°C (batas bahaya <15°C / >32°C)",
     dangerText: null
   };
 }
 
-function evaluateHumidity(value, flagAlert) {
-  if (!isNumber(value)) {
+function evaluateHumidity(value, flagAlert, levelFromDevice) {
+  const level = String(levelFromDevice || "").toUpperCase();
+
+  if (!isNumber(value) || level === "NO_DATA") {
     return {
       isCritical: false,
       chipLabel: "NO DATA",
@@ -229,7 +237,11 @@ function evaluateHumidity(value, flagAlert) {
   }
 
   const rh = Number(value);
-  const isCritical = flagAlert === true || rh > THRESHOLDS.humCriticalMax || rh < THRESHOLDS.humCriticalMin;
+  const isCritical =
+    flagAlert === true ||
+    level === "CRITICAL" ||
+    rh > THRESHOLDS.humCriticalMax ||
+    rh < THRESHOLDS.humCriticalMin;
 
   if (isCritical) {
     const reason = rh > THRESHOLDS.humCriticalMax
@@ -244,7 +256,7 @@ function evaluateHumidity(value, flagAlert) {
     };
   }
 
-  if (rh >= THRESHOLDS.humSafeMin && rh <= THRESHOLDS.humSafeMax) {
+  if (level === "SAFE" || (rh >= THRESHOLDS.humSafeMin && rh <= THRESHOLDS.humSafeMax)) {
     return {
       isCritical: false,
       chipLabel: "AMAN",
@@ -263,8 +275,8 @@ function evaluateHumidity(value, flagAlert) {
   };
 }
 
-function updateTemperature(value, flagAlert) {
-  const evalResult = evaluateTemperature(value, flagAlert);
+function updateTemperature(value, flagAlert, levelFromDevice) {
+  const evalResult = evaluateTemperature(value, flagAlert, levelFromDevice);
   if (isNumber(value)) {
     setText("temperatureValue", Number(value).toFixed(1));
   } else {
@@ -275,8 +287,8 @@ function updateTemperature(value, flagAlert) {
   return evalResult;
 }
 
-function updateHumidity(value, flagAlert) {
-  const evalResult = evaluateHumidity(value, flagAlert);
+function updateHumidity(value, flagAlert, levelFromDevice) {
+  const evalResult = evaluateHumidity(value, flagAlert, levelFromDevice);
   if (isNumber(value)) {
     setText("humidityValue", Number(value).toFixed(1));
   } else {
@@ -314,11 +326,27 @@ function updateDashboard(data) {
   const waterValNum = isNumber(data.water_adc) ? Number(data.water_adc) : null;
   const gasValNum = isNumber(data.mq2_adc) ? Number(data.mq2_adc) : null;
 
-  const waterDetected = data.water_leak === true || (waterValNum !== null && waterValNum > THRESHOLDS.waterCritical);
-  const gasDetected = data.gas_alert === true || (gasValNum !== null && gasValNum > THRESHOLDS.gasCritical);
+  const waterLevel = String(data.water_level || "").toUpperCase();
+  const gasLevel = String(data.gas_level || "").toUpperCase();
 
-  const tempEval = updateTemperature(data.temperature_c, data.temp_alert);
-  const humEval = updateHumidity(data.humidity_rh, data.hum_alert);
+  const waterDetected =
+    data.water_leak === true ||
+    waterLevel === "CRITICAL" ||
+    (waterValNum !== null && waterValNum > THRESHOLDS.waterCritical);
+  const waterWarning =
+    !waterDetected &&
+    (waterLevel === "WARNING" || (waterValNum !== null && waterValNum > THRESHOLDS.waterSafeMax));
+
+  const gasDetected =
+    data.gas_alert === true ||
+    gasLevel === "CRITICAL" ||
+    (gasValNum !== null && gasValNum > THRESHOLDS.gasCritical);
+  const gasWarning =
+    !gasDetected &&
+    (gasLevel === "WARNING" || (gasValNum !== null && gasValNum >= THRESHOLDS.gasSafeMax));
+
+  const tempEval = updateTemperature(data.temperature_c, data.temp_alert, data.temp_level);
+  const humEval = updateHumidity(data.humidity_rh, data.hum_alert, data.hum_level);
 
   const muted = data.muted === true;
   const reportedMode = String(data.mode || "").toUpperCase();
@@ -347,7 +375,7 @@ function updateDashboard(data) {
   if (waterDetected) {
     setText("waterDescription", "Kebocoran air > 600 ADC terdeteksi");
     setChip("waterChip", "DANGER", "danger");
-  } else if (waterValNum !== null && waterValNum > THRESHOLDS.waterSafeMax) {
+  } else if (waterWarning) {
     setText("waterDescription", "Waspada: kelembapan/percikan (301–600 ADC)");
     setChip("waterChip", "WASPADA", "planned");
   } else {
@@ -362,7 +390,7 @@ function updateDashboard(data) {
   if (gasDetected) {
     setText("gasDescription", "Ambang bahaya MQ-2 (> 3400 ADC) terlampaui");
     setChip("gasChip", "DANGER", "danger");
-  } else if (gasValNum !== null && gasValNum >= THRESHOLDS.gasSafeMax) {
+  } else if (gasWarning) {
     setText("gasDescription", "Waspada: asap/gas terdeteksi (1500–3400 ADC)");
     setChip("gasChip", "WASPADA", "planned");
   } else {
@@ -426,9 +454,11 @@ function updateDashboard(data) {
     data.mode,
     fireDetected,
     waterDetected,
+    waterWarning,
     gasDetected,
-    tempEval.isCritical,
-    humEval.isCritical,
+    gasWarning,
+    tempEval.chipLabel,
+    humEval.chipLabel,
     muted
   ].join("|");
 
