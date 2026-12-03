@@ -64,7 +64,7 @@ Contoh di atas hanya menjelaskan struktur payload. Nilai yang tampil di dashboar
 | `mode` | Overall System Condition |
 | `muted` | Status ACK/MUTE dan logika indikator |
 
-Ambang batas mengikuti kode ESP32 yang diberikan: sensor air `600 ADC` dan MQ-2 `2400 ADC`.
+Ambang batas mengikuti kode ESP32 yang diberikan: sensor air `600 ADC` dan MQ-2 `3400 ADC`.
 
 ## Logika Indicator
 
